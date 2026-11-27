@@ -39517,8 +39517,8 @@ CompanionList["witch's familiar"] = {
 	nameTooltip: "the Witch class feature",
 	nameOrigin: "variant of the Find Familiar 1st-level conjuration [ritual] spell",
 	source: ["VSoS", 177],
-	includeCheck: function (sCrea, objCrea, iCreaCRm, bIsAL) {
-		return !objCrea.companion
+	includeCheck: function (sCrea, objCrea, iCreaCR, bIsAL) {
+		var listed = !objCrea.companion
 			? false
 			: objCrea.companion.indexOf("familiar") !== -1
 				? true
@@ -39527,6 +39527,9 @@ CompanionList["witch's familiar"] = {
 					: objCrea.companion === "witch_improved_familiar" || /^(imp|quasit)$/i.test(sCrea)
 						? " (level 7 Witch)"
 						: /^(pseudodragon|sprite|homunculus)$/i.test(sCrea);
+		if (listed) return listed;
+		// ! The 2024 sheet tags few creatures as familiars, because Find Familiar allows any CR 0 Beast
+		return !CompanionList.familiar.notes && objCrea.type.toLowerCase() === "beast" && iCreaCR === 0;
 	},
 	action: [
 		["action", "Familiar (dismiss/reappear/attack)"],
@@ -39534,27 +39537,31 @@ CompanionList["witch's familiar"] = {
 		["bonus action", "Familiar attack"],
 	],
 	notes: (function () {
-		var a = newObj(CompanionList.familiar.notes);
-		a[0].description = [
-			"appearing in an unoccupied space within 10 ft",
-			'It assumes a chosen form (can change at every casting): see witch\'s "Familiar" class feature',
-			'I get more choices at level 7. See witch\'s "Improved Familiar" class feature',
-			"It has the chosen form's statistics, but its type changes from beast to celestial, fey, or fiend",
-			"When the familiar drops to 0 hit points, it disappears, leaving behind no physical form",
-			"It reappears when I cast this spell again (in a new form if so desired)",
-		].join("\n   ");
+		// ! The 2024 sheet has no familiar notes; its spell text comes from attributesAdd.notes instead
+		var a = [];
+		if (CompanionList.familiar.notes) {
+			a = newObj(CompanionList.familiar.notes);
+			a[0].description = [
+				"appearing in an unoccupied space within 10 ft",
+				'It assumes a chosen form (can change at every casting): see witch\'s "Familiar" class feature',
+				'I get more choices at level 7. See witch\'s "Improved Familiar" class feature',
+				"It has the chosen form's statistics, but its type changes from beast to celestial, fey, or fiend",
+				"When the familiar drops to 0 hit points, it disappears, leaving behind no physical form",
+				"It reappears when I cast this spell again (in a new form if so desired)",
+			].join("\n   ");
 
-		a[2].name = "The familiar acts independently of me";
-		a[2].description = [
-			"but it always follows my commands",
-			"In combat, it takes its turn immediately before or after my turn each round (my choice)",
-		].join("\n   ");
+			a[2].name = "The familiar acts independently of me";
+			a[2].description = [
+				"but it always follows my commands",
+				"In combat, it takes its turn immediately before or after my turn each round (my choice)",
+			].join("\n   ");
 
-		a[7].name = "When I cast a spell other than touch";
-		a[7].description = [
-			"if my familiar is within 100 ft, it can use it's reaction to deliver the spell",
-			"It acts as if it cast the spell, but it can use my modifiers for any attack rolls the spell requires",
-		].join("\n   ");
+			a[7].name = "When I cast a spell other than touch";
+			a[7].description = [
+				"if my familiar is within 100 ft, it can use it's reaction to deliver the spell",
+				"It acts as if it cast the spell, but it can use my modifiers for any attack rolls the spell requires",
+			].join("\n   ");
+		}
 
 		a.push({
 			name: "Improved Familiar (Witch 7, VSoS 177)",
@@ -39581,17 +39588,50 @@ CompanionList["witch's familiar"] = {
 		});
 		return a;
 	})(),
-	attributesAdd: {
-		header: "Familiar",
-		minlevelLinked: ["witch"],
-		features: [
-			{
-				name: "Witch's Familiar",
-				description:
-					"If dropped to 0 HP, the familiar disappears, leaving behind no physical form. The familiar must obey all commmands of its master.",
-			},
-		],
-	},
+	attributesAdd: (function () {
+		var a = {
+			header: "Familiar",
+			minlevelLinked: ["witch"],
+			features: [
+				{
+					name: "Witch's Familiar",
+					description:
+						"If dropped to 0 HP, the familiar disappears, leaving behind no physical form. The familiar must obey all commmands of its master.",
+				},
+			],
+		};
+		// * 2024 sheet: the Find Familiar text is generated from the spell, so the witch's changes are applied to that text
+		var oBase = CompanionList.familiar.attributesAdd;
+		if (oBase && oBase.notes && oBase.notes[0] && oBase.notes[0].useSpellDescription) {
+			a.notes = [
+				{
+					name: "Witch's Familiar: Find Familiar",
+					source: [["VSoS", 177]],
+					useSpellDescription: "find familiar",
+					formatSpellDescription: function (str) {
+						return str
+							.replace(
+								/an animal form I choose: ([^.]+?), or (another Beast that has a Challenge Rating of 0)\./,
+								"a form I choose: $1, Death Snail, Flying Book, Homunculus, Mock, Moon Jelly, Pet Rock, Pseudodragon, Rag Doll, Sprite, Tin Soldier, Winter Wolf Pup, Yarn Golem, or $2. From witch level 7, also a Brass Dragon Wyrmling (without breath weapons), Fright, Grep, Imp, or Quasit."
+							)
+							.replace(
+								/A familiar can't attack, but it can take other actions as normal\./,
+								"Once per turn, as an Action or a Bonus Action, I can command it to attack with its Reaction. It can take other actions as normal."
+							)
+							.replace(
+								/when I cast a spell with a range of touch, my familiar can deliver the touch\./,
+								"when I cast a spell, my familiar can deliver the spell as if it had cast it."
+							)
+							.replace(
+								/to deliver the touch when I cast the spell\./,
+								"to deliver the spell when I cast it. If the spell requires an attack roll, I use my attack modifier for the roll."
+							);
+					},
+				},
+			];
+		}
+		return a;
+	})(),
 	attributesChange: function (sCrea, objCrea) {
 		if (objCrea.type.toLowerCase() === "beast") {
 			objCrea.type = ["Celestial", "Fey", "Fiend"];
